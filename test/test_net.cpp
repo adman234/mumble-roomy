@@ -95,6 +95,11 @@ int main() {
 	check(!alice.addPeer(2, bob.nonce(), { "127.0.0.1" }, bob.port()), "known peer is not reported as new again");
 	check(alice.addPeer(7, 12345, { "127.0.0.1" }, 9), "unknown peer is reported as new");
 
+	// Bob walked to another channel: Alice keeps only whoever is still in hers
+	alice.keepPeers({ 7 });
+	check(alice.linked(aliceRefs, kMaxPeers) == 0, "a peer that left the channel gets no more audio");
+	check(alice.addPeer(2, bob.nonce(), { "127.0.0.1" }, bob.port()), "and is new again when it comes back");
+
 	alice.stop();
 	bob.stop();
 	stranger.stop();

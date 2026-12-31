@@ -282,10 +282,19 @@ bool Net::addPeer(std::uint32_t userId, std::uint64_t nonce, const std::vector< 
 	}
 
 	if (m_peers.size() >= kMaxPeers) {
-		return false;
+		// Somebody who never answered (not in this building) makes room for somebody who might
+		const double now = nowMs();
+		const auto silent = std::find_if(m_peers.begin(), m_peers.end(), [now](const Peer &p) {
+			return !p.linked && now - p.addedMs > kUnreachableMs;
+		});
+		if (silent == m_peers.end()) {
+			return false;
+		}
+		m_peers.erase(silent);
 	}
 	Peer peer;
 	peer.userId     = userId;
+	peer.addedMs    = nowMs();
 	peer.nonce      = nonce;
 	peer.candidates = candidates;
 	peer.track      = std::make_shared< RefTrack >();
@@ -297,6 +306,15 @@ bool Net::addPeer(std::uint32_t userId, std::uint64_t nonce, const std::vector< 
 void Net::removePeer(std::uint32_t userId) {
 	std::lock_guard< std::mutex > lock(m_mutex);
 	m_peers.erase(std::remove_if(m_peers.begin(), m_peers.end(), [userId](const Peer &p) { return p.userId == userId; }),
+				  m_peers.end());
+}
+
+void Net::keepPeers(const std::vector< std::uint32_t > &userIds) {
+	std::lock_guard< std::mutex > lock(m_mutex);
+	m_peers.erase(std::remove_if(m_peers.begin(), m_peers.end(),
+								 [&userIds](const Peer &p) {
+									 return std::find(userIds.begin(), userIds.end(), p.userId) == userIds.end();
+								 }),
 				  m_peers.end());
 }
 
@@ -425,6 +443,11 @@ void Net::handlePacket(const std::uint8_t *data, std::size_t size, const Endpoin
 		std::lock_guard< std::mutex > lock(m_mutex);
 		for (Peer &peer : m_peers) {
 			if (peer.nonce != sender) {
+				continue;
+			}
+			// Audio goes back to wherever this came from, so that has to be within the local network
+			if (!isPrivate(ntohl(from.address)) && std::none_of(peer.candidates.begin(), peer.candidates.end(),
+							 [&from](const Endpoint &c) { return c.address == from.address && c.port == from.port; })) {
 				continue;
 			}
 			if (!peer.linked) {

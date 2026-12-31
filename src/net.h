@@ -71,6 +71,8 @@ public:
 	bool addPeer(std::uint32_t userId, std::uint64_t nonce, const std::vector< std::string > &addresses,
 				 std::uint16_t port);
 	void removePeer(std::uint32_t userId);
+	/// Drops every peer that is not among the given users
+	void keepPeers(const std::vector< std::uint32_t > &userIds);
 	void clearPeers();
 
 	/// Sends one frame (kFrame samples) of mono audio to all linked peers. Safe to call from the audio thread.
@@ -100,6 +102,7 @@ private:
 		std::uint64_t nonce  = 0;
 		std::vector< Endpoint > candidates;
 		bool linked = false;
+		double addedMs = 0.0;
 		/// When to report next that this peer can't be reached
 		double nextReportMs = 0.0;
 		Endpoint endpoint;

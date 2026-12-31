@@ -92,6 +92,14 @@ void sendHello(mumble_connection_t connection, const mumble_userid_t *users, std
 				   kHelloId);
 }
 
+/// Whether the given user is in the same channel as the local user
+bool inOwnChannel(mumble_connection_t connection, mumble_userid_t user) {
+	mumble_channelid_t own   = -1;
+	mumble_channelid_t other = -1;
+	return g_api.getChannelOfUser(g_id, connection, g_localUser, &own) == MUMBLE_STATUS_OK
+		   && g_api.getChannelOfUser(g_id, connection, user, &other) == MUMBLE_STATUS_OK && own == other;
+}
+
 /// Introduces this plugin instance to everybody else in the local user's channel
 void announce(mumble_connection_t connection) {
 	mumble_channelid_t channel = -1;
@@ -111,6 +119,9 @@ void announce(mumble_connection_t connection) {
 		}
 	}
 	g_api.freeMemory(g_id, users);
+
+	// Whoever was left behind in the previous channel stops hearing this microphone
+	g_net.keepPeers(others);
 
 	log("Roomy: looking for other Roomy users among the " + std::to_string(others.size())
 		+ " other people in your channel.");
@@ -137,6 +148,11 @@ void handleHello(mumble_connection_t connection, mumble_userid_t sender, const s
 		}
 	}
 	if (addresses.empty()) {
+		return;
+	}
+
+	// Only people in the same channel get to hear this microphone
+	if (!inOwnChannel(connection, sender)) {
 		return;
 	}
 
@@ -309,6 +325,8 @@ void mumble_onChannelEntered(mumble_connection_t connection, mumble_userid_t use
 		if (g_api.getChannelOfUser(g_id, connection, g_localUser, &ownChannel) == MUMBLE_STATUS_OK
 			&& ownChannel == newChannelID) {
 			sendHello(connection, &userID, 1, false);
+		} else {
+			g_net.removePeer(userID);
 		}
 	}
 
